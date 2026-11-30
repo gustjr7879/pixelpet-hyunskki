@@ -337,6 +337,7 @@ class Session:
         self.attn_at = 0.0
         self.started = time.time()
         self.cmds = {}           # Claude 가 실행해 10초 넘게 도는 명령: pid -> (명령, 시작 시각)
+        self.desktop = False     # Codex 데스크톱 앱에서 온 세션인지
 
     @property
     def project(self):
@@ -1116,6 +1117,9 @@ class App:
         if not s:
             return
         s.unread = False
+        if self.open_in_desktop(s):
+            self.render()
+            return
         if s.pid:
             self.refresh_info(s)
         if s.hwnd and winfocus.focus(s.hwnd, s.raw_title or s.title,
@@ -1123,6 +1127,19 @@ class App:
             self.render()
             return
         self.toggle_detail(key)
+
+    @staticmethod
+    def open_in_desktop(s):
+        """데스크톱 앱에서 돌던 세션이면 앱의 딥링크로 그 세션을 연다 (터미널이 없어 창 전환만으론 못 감)."""
+        if s.agent == "claude":
+            local = winfocus.claude_desktop_session(s.sid)
+            if not local:
+                return False
+            hwnd = (winfocus.ancestor_window(s.pid) if s.pid else None) or winfocus.app_window("claude.exe")
+            return winfocus.open_desktop(f"claude://code/continue?session={local}", hwnd)
+        if s.agent == "codex" and s.desktop and re.fullmatch(r"[0-9a-fA-F-]{36}", s.sid or ""):
+            return winfocus.open_desktop(f"codex://threads/{s.sid}", winfocus.app_window("chatgpt.exe", "Codex"))
+        return False
 
     def toggle_detail(self, key):
         s = self.sessions.get(key)
@@ -1358,6 +1375,7 @@ class App:
             self.sessions[key] = s
         s.cwd = e.get("cwd") or s.cwd
         s.transcript = e.get("transcript_path") or s.transcript
+        s.desktop = s.desktop or e.get("desktop") == "codex"
 
         if ev == "UserPromptSubmit":
             s.status, s.stopped, s.waited, s.ready_at = "working", False, False, None

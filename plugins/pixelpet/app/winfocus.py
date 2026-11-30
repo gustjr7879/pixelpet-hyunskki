@@ -1,11 +1,13 @@
 """세션 이름 조회 + 해당 터미널 창/탭으로 이동."""
 import ctypes
+import glob
 import json
 import os
 import random
 import re
 import subprocess
 import threading
+import time
 from ctypes import wintypes
 
 import proctree
@@ -129,6 +131,59 @@ def codex_thread_name(thread_id):
             except ValueError:
                 continue
     return ""
+
+
+# ── 데스크톱 앱 (Claude / Codex) ──
+# Claude 데스크톱 앱은 세션마다 local_*.json 을 남기고, 그 안의 cliSessionId 가 훅의 session_id 와 같다
+_LAD = os.environ.get("LOCALAPPDATA", "")
+CLAUDE_DESKTOP_SESSIONS = [
+    os.path.join(_LAD, "Claude-Data", "claude_*", "claude-code-sessions", "*", "*", "local_*.json"),  # Store 설치
+    os.path.join(os.environ.get("APPDATA", ""), "Claude", "claude-code-sessions", "*", "*", "local_*.json"),
+]
+_desktop_index, _desktop_scanned = {}, 0.0
+
+
+def claude_desktop_session(cli_sid):
+    """훅의 Claude 세션 id → 데스크톱 앱 세션 id (local_...). 데스크톱 앱 세션이 아니면 ""."""
+    global _desktop_scanned
+    if not cli_sid:
+        return ""
+    if cli_sid not in _desktop_index and time.time() - _desktop_scanned > 3:
+        _desktop_scanned = time.time()
+        for pattern in CLAUDE_DESKTOP_SESSIONS:
+            for path in glob.glob(pattern):
+                try:
+                    with open(path, encoding="utf-8") as f:
+                        d = json.load(f)
+                except (OSError, ValueError):
+                    continue
+                if not isinstance(d, dict):
+                    continue
+                # 이어하기 등으로 CLI 세션 id 가 바뀔 수 있어 마지막 응답의 id 도 같이 기억한다
+                for cli in (d.get("cliSessionId"), d.get("lastAssistantCliSessionId")):
+                    if cli:
+                        _desktop_index[cli] = os.path.basename(path)[:-5]
+    return _desktop_index.get(cli_sid, "")
+
+
+def app_window(exe, cmd_has=""):
+    """exe 프로세스(명령줄에 cmd_has 포함)가 가진 보이는 최상위 창."""
+    procs = proctree.snapshot()
+    for pid, hwnd in visible_windows_by_pid().items():
+        if procs.get(pid, (0, ""))[1] == exe and (not cmd_has or cmd_has in proctree.process_info(pid)[0]):
+            return hwnd
+    return None
+
+
+def open_desktop(url, hwnd=None):
+    """데스크톱 앱의 딥링크로 세션을 열고 창을 앞으로 가져온다."""
+    try:
+        os.startfile(url)
+    except OSError:
+        return False
+    if hwnd:
+        focus(hwnd)
+    return True
 
 
 def window_text(hwnd):

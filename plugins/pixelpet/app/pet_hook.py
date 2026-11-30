@@ -133,7 +133,7 @@ def forward(source):
     claude_sid = os.environ.get("CLAUDE_CODE_SESSION_ID") or os.environ.get("CODEX_COMPANION_SESSION_ID") or ""
     env_pid = os.environ.get("CLAUDE_PID", "")
     claude_pid = int(env_pid) if env_pid.isdigit() else None
-    codex_pid = None
+    codex_pid, desktop = None, ""
     try:
         import proctree
         for pid, name in proctree.ancestors(os.getpid())[1:]:
@@ -142,6 +142,9 @@ def forward(source):
                 break
             if name == "codex.exe":
                 codex_pid = pid  # 계속 올라가며 갱신 → claude 바로 아래(최상위) codex 가 남는다
+            if name == "chatgpt.exe" and source == "codex":
+                desktop = "codex"  # Codex 데스크톱 앱 → 클릭하면 codex://threads/<id> 로 연다
+                break
     except Exception:
         pass
 
@@ -158,6 +161,7 @@ def forward(source):
         "claude_pid": claude_pid,
         "claude_session_id": claude_sid if source == "codex" else "",
         "codex_pid": codex_pid,
+        "desktop": desktop,
         "ts": time.time(),
     })
 

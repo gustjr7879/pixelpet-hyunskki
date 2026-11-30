@@ -23,7 +23,7 @@ hands work off to Codex, you get **a single notification once everything — inc
   Commands in your own PowerShell windows get their own cards (with done/failed alerts) after `/pixelpet:shell`
 - ❗ **Input-needed alerts**: permission prompts, multiple-choice questions, Codex approval requests
 - 🧩 **Claude → Codex sub-tasks**: Codex runs started by Claude are attached under that Claude card
-- ↗️ **Click to jump**: clicking a card brings that Claude Code terminal window/tab to the front
+- ↗️ **Click to jump**: clicking a card brings that Claude Code terminal window/tab to the front; Claude and Codex desktop app sessions open in the app
 - 📊 **Usage tab**: how much of your Claude and Codex 5-hour / weekly plan limits you've used, and when they reset
 - 🎵 Chiptune sounds, notifications on/off, clear all, collapse/expand, start with Windows
 
@@ -121,8 +121,8 @@ To undo it, run `/pixelpet:usage --remove`.
 - **No pet appears**: make sure `python --version` works in a terminal, then restart Claude Code.
 - **No Codex notifications**: run `/pixelpet:codex` and approve the hooks inside `codex`.
 - **No Claude usage shown**: run `/pixelpet:usage`, then send Claude a message. Only Pro/Max plans report limits.
-- **Clicking a card doesn't jump**: jumping works for Claude Code sessions running in Windows Terminal or a console.
-  Standalone Codex sessions and headless (`claude -p`) sessions can't be jumped to.
+- **Clicking a card doesn't jump**: jumping works for Claude Code sessions running in Windows Terminal or a console, and for Claude / Codex desktop app sessions.
+  Standalone Codex CLI sessions (outside the desktop app) and headless (`claude -p`) sessions can't be jumped to.
 - **PowerShell commands don't show**: after `/pixelpet:shell`, use a **new** PowerShell window and a command that runs 10s+.
   With execution policy `Restricted` the profile is not loaded (`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`).
 - Log file: `%LOCALAPPDATA%\PixelPet\data\pet.log`
@@ -140,6 +140,12 @@ To undo it, run `/pixelpet:usage --remove`.
 - The app runs from a copy in `%LOCALAPPDATA%\PixelPet`, refreshed automatically at the next session start after a plugin update.
 
 ## Release notes
+
+### 0.4.4 — jump to desktop app sessions
+- **Symptom**: clicking a card for a Claude desktop app session left the app on whatever session it was showing.
+- **Cause**: a click finds the session's terminal window/tab, but desktop app sessions have no terminal.
+- **Fix**: desktop app sessions are opened through the app's links (`claude://code/continue?session=…`, `codex://threads/…`) and the window is brought to the front.
+  Claude sessions are matched through `cliSessionId` in the session files the app keeps (`claude-code-sessions\…\local_*.json`).
 
 ### 0.4.3 — long Codex runs, usage from other PCs
 - **No more false "ended after 15 minutes"**: a Codex run started by Claude that worked for over 15 minutes was marked as ended for not responding.

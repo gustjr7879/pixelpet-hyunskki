@@ -23,7 +23,7 @@ Claude Code와 Codex의 작업이 끝나면 화면 구석의 **90년대 픽셀 �
   직접 연 PowerShell 창의 명령은 `/pixelpet:shell`을 연결하면 따로 카드로 보이고, 끝나거나 실패하면 알려줘요
 - ❗ **입력이 필요할 때도 알림**: 권한 승인, 선택지 질문, Codex 승인 요청
 - 🧩 **Claude → Codex 서브 알림**: Claude가 실행한 Codex 작업이 카드 아래 서브 항목으로 붙어요
-- ↗️ **클릭하면 해당 세션으로 이동**: 카드를 클릭하면 그 Claude Code가 열린 터미널 창이나 탭이 앞으로 와요
+- ↗️ **클릭하면 해당 세션으로 이동**: 카드를 클릭하면 그 Claude Code가 열린 터미널 창이나 탭이 앞으로 와요. Claude·Codex 데스크톱 앱 세션은 앱에서 그 세션이 열려요
 - 📊 **사용량 탭**: Claude·Codex 요금제의 5시간/주간 한도를 몇 % 썼는지, 언제 초기화되는지 보여줘요
 - 🎵 칩튠 효과음, 알림 ON/OFF, 모두 정리, 축소/확대, 윈도우 시작 시 자동 실행
 
@@ -120,8 +120,8 @@ Claude가 한 번 답하면 숫자가 나타나요. 한도 정보는 **Pro/Max �
 - **펫이 안 보여요**: 터미널에서 `python --version`이 되는지 확인하세요. 그다음 Claude Code를 다시 시작하세요.
 - **Codex 알림이 안 와요**: `/pixelpet:codex`를 실행한 뒤 `codex`에서 훅을 승인했는지 확인하세요.
 - **Claude 사용량이 안 나와요**: `/pixelpet:usage`를 실행한 뒤 Claude에게 메시지를 한 번 보내세요. Pro/Max 구독만 한도 정보가 있어요.
-- **카드를 클릭해도 이동하지 않아요**: 이동은 Windows Terminal / 콘솔에서 실행 중인 Claude Code 세션만 돼요.
-  Codex 단독 세션이나 헤드리스(`claude -p`) 세션은 이동하지 않아요.
+- **카드를 클릭해도 이동하지 않아요**: 이동은 Windows Terminal / 콘솔에서 실행 중인 Claude Code 세션과 Claude·Codex 데스크톱 앱 세션만 돼요.
+  데스크톱 앱 밖의 Codex 단독 세션이나 헤드리스(`claude -p`) 세션은 이동하지 않아요.
 - **PowerShell 명령이 안 보여요**: `/pixelpet:shell` 후 **새** PowerShell 창에서 실행했는지, 10초 넘게 걸렸는지 확인하세요.
   실행 정책이 `Restricted`면 프로필이 안 읽혀요 (`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`).
 - 로그 파일: `%LOCALAPPDATA%\PixelPet\data\pet.log`
@@ -140,6 +140,12 @@ Claude가 한 번 답하면 숫자가 나타나요. 한도 정보는 **Pro/Max �
 - 실행 파일은 `%LOCALAPPDATA%\PixelPet`에 복사해서 실행해요. 플러그인을 업데이트하면 다음 세션을 시작할 때 자동으로 갱신돼요.
 
 ## 패치 노트
+
+### 0.4.4 — 데스크톱 앱 세션으로 이동
+- **증상**: Claude 데스크톱 앱에서 온 알림 카드를 클릭해도 앱이 보던 세션 그대로였어요.
+- **원인**: 클릭하면 세션이 돌고 있는 터미널 창·탭을 찾아 앞으로 가져오는데, 데스크톱 앱 세션에는 터미널이 없어요.
+- **수정**: 데스크톱 앱 세션이면 앱의 링크(`claude://code/continue?session=…`, `codex://threads/…`)로 그 세션을 열고 창을 앞으로 가져와요.
+  Claude는 앱이 남기는 세션 파일(`claude-code-sessions\…\local_*.json`)의 `cliSessionId`로 세션을 찾아요.
 
 ### 0.4.3 — Codex 오래 걸리는 작업, 다른 PC 사용량
 - **Codex 15분 종료 오판 수정**: Claude가 띄운 Codex가 15분 넘게 일하면 '15분 넘게 응답이 없어 종료로 처리'로 바뀌었어요.
