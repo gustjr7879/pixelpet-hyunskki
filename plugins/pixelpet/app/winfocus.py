@@ -86,33 +86,57 @@ def _console_info(pid):
         con = _k32.GetConsoleWindow()
         if con:
             owner = _u32.GetWindow(con, 4)  # GW_OWNER → Windows Terminal 창
-            hwnd = owner or (con if _u32.IsWindowVisible(con) else None)  # 옛날 conhost 창
+            # VS Code의 pseudoconsole에는 화면에 보이지 않는 소유자 창이 있을 수 있다.
+            hwnd = next((h for h in (owner, con) if h and _u32.IsWindowVisible(h)), None)
     finally:
         _k32.FreeConsole()
     return title, hwnd
 
 
-def visible_windows_by_pid():
-    out = {}
+def visible_windows():
+    """(pid, hwnd) 목록. VS Code는 한 프로세스가 여러 창을 소유할 수 있다."""
+    out = []
 
     @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
     def cb(h, _l):
         if _u32.IsWindowVisible(h) and _u32.GetWindowTextLengthW(h) > 0 and not _u32.GetWindow(h, 4):
             p = wintypes.DWORD()
             _u32.GetWindowThreadProcessId(h, ctypes.byref(p))
-            out.setdefault(p.value, h)
+            out.append((p.value, h))
         return True
 
     _u32.EnumWindows(cb, 0)
     return out
 
 
-def ancestor_window(pid):
+def visible_windows_by_pid():
+    out = {}
+    for pid, hwnd in visible_windows():
+        out.setdefault(pid, hwnd)
+    return out
+
+
+def ancestor_window(pid, cwd=""):
     """콘솔 창이 없을 때(VS Code 터미널 등): 조상 프로세스 중 창을 가진 프로세스의 창."""
-    wins = visible_windows_by_pid()
-    for p, _name in proctree.ancestors(pid)[1:]:
-        if p in wins:
-            return wins[p]
+    wins = visible_windows()
+    for p, name in proctree.ancestors(pid)[1:]:
+        candidates = [hwnd for owner, hwnd in wins if owner == p]
+        if len(candidates) == 1:
+            return candidates[0]
+        if candidates and name in ("code.exe", "code - insiders.exe"):
+            # 터미널의 cwd가 하위 폴더여도 가장 가까운 프로젝트 이름부터 비교한다.
+            for part in reversed(re.split(r"[\\/]+", cwd.rstrip("\\/"))):
+                if not part or part.endswith(":"):
+                    continue
+                matches = [h for h in candidates if part.casefold() in
+                           [t.strip().casefold() for t in re.split(r" [—-] ", window_text(h))]]
+                if len(matches) == 1:
+                    return matches[0]
+                if matches:
+                    return None   # 같은 이름의 창은 임의로 선택하지 않는다.
+            return None
+        if candidates:
+            return candidates[0]
     return None
 
 
@@ -208,7 +232,12 @@ def focus(hwnd, tab_title="", pid=None):
         _u32.keybd_event(0x12, 0, 2, 0)
         _u32.SetForegroundWindow(hwnd)
     want = clean_title(tab_title)
-    if pid or want:
+    if _u32.GetForegroundWindow() != hwnd:
+        return False
+    cls = ctypes.create_unicode_buffer(256)
+    _u32.GetClassNameW(hwnd, cls, 256)
+    # VS Code의 편집기 탭을 터미널 탭으로 오인하지 않도록 WT에만 적용한다.
+    if (pid or want) and cls.value == "CASCADIA_HOSTING_WINDOW_CLASS":
         threading.Thread(target=_select_tab, args=(hwnd, want, pid), daemon=True).start()
     return True
 

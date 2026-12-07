@@ -120,8 +120,8 @@ Claude가 한 번 답하면 숫자가 나타나요. 한도 정보는 **Pro/Max �
 - **펫이 안 보여요**: 터미널에서 `python --version`이 되는지 확인하세요. 그다음 Claude Code를 다시 시작하세요.
 - **Codex 알림이 안 와요**: `/pixelpet:codex`를 실행한 뒤 `codex`에서 훅을 승인했는지 확인하세요.
 - **Claude 사용량이 안 나와요**: `/pixelpet:usage`를 실행한 뒤 Claude에게 메시지를 한 번 보내세요. Pro/Max 구독만 한도 정보가 있어요.
-- **카드를 클릭해도 이동하지 않아요**: 이동은 Windows Terminal / 콘솔에서 실행 중인 Claude Code 세션과 Claude·Codex 데스크톱 앱 세션만 돼요.
-  데스크톱 앱 밖의 Codex 단독 세션이나 헤드리스(`claude -p`) 세션은 이동하지 않아요.
+- **카드를 클릭해도 이동하지 않아요**: Windows Terminal / 콘솔의 Claude·Codex 세션, VS Code에서 실행한 세션, Claude·Codex 데스크톱 앱 세션으로 이동해요.
+  VS Code는 해당 창을 앞으로 가져와요. 같은 프로세스에 창이 여럿이면 작업 폴더 이름으로 찾고, 구분할 수 없으면 임의로 선택하지 않아요. 창이 없는 헤드리스 세션은 이동하지 않아요.
 - **PowerShell 명령이 안 보여요**: `/pixelpet:shell` 후 **새** PowerShell 창에서 실행했는지, 10초 넘게 걸렸는지 확인하세요.
   실행 정책이 `Restricted`면 프로필이 안 읽혀요 (`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`).
 - 로그 파일: `%LOCALAPPDATA%\PixelPet\data\pet.log`
@@ -140,6 +140,11 @@ Claude가 한 번 답하면 숫자가 나타나요. 한도 정보는 **Pro/Max �
 - 실행 파일은 `%LOCALAPPDATA%\PixelPet`에 복사해서 실행해요. 플러그인을 업데이트하면 다음 세션을 시작할 때 자동으로 갱신돼요.
 
 ## 패치 노트
+
+### 0.4.5 — VS Code 창으로 이동
+- Codex 훅의 프로세스 ID를 저장하고 Claude·Codex 모두 VS Code의 상위 창을 찾아 이동해요.
+- 화면에 보이지 않는 pseudoconsole 창을 이동 대상으로 쓰지 않아요. VS Code 창이 여럿이면 작업 폴더 이름으로 구분해요.
+- 탭 선택은 Windows Terminal에서만 실행해서 VS Code의 편집기 탭을 건드리지 않아요.
 
 ### 0.4.4 — 데스크톱 앱 세션으로 이동
 - **증상**: Claude 데스크톱 앱에서 온 알림 카드를 클릭해도 앱이 보던 세션 그대로였어요.

@@ -121,8 +121,8 @@ To undo it, run `/pixelpet:usage --remove`.
 - **No pet appears**: make sure `python --version` works in a terminal, then restart Claude Code.
 - **No Codex notifications**: run `/pixelpet:codex` and approve the hooks inside `codex`.
 - **No Claude usage shown**: run `/pixelpet:usage`, then send Claude a message. Only Pro/Max plans report limits.
-- **Clicking a card doesn't jump**: jumping works for Claude Code sessions running in Windows Terminal or a console, and for Claude / Codex desktop app sessions.
-  Standalone Codex CLI sessions (outside the desktop app) and headless (`claude -p`) sessions can't be jumped to.
+- **Clicking a card doesn't jump**: jumping works for Claude / Codex sessions in Windows Terminal or a console, sessions running in VS Code, and Claude / Codex desktop app sessions.
+  VS Code sessions bring their window to the front. When one process owns multiple windows, PixelPet matches the working folder name and skips ambiguous matches. Headless sessions without a window can't be jumped to.
 - **PowerShell commands don't show**: after `/pixelpet:shell`, use a **new** PowerShell window and a command that runs 10s+.
   With execution policy `Restricted` the profile is not loaded (`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`).
 - Log file: `%LOCALAPPDATA%\PixelPet\data\pet.log`
@@ -140,6 +140,11 @@ To undo it, run `/pixelpet:usage --remove`.
 - The app runs from a copy in `%LOCALAPPDATA%\PixelPet`, refreshed automatically at the next session start after a plugin update.
 
 ## Release notes
+
+### 0.4.5 — jump to VS Code windows
+- Keep the Codex hook's process ID and resolve the parent VS Code window for both Claude and Codex sessions.
+- Ignore invisible pseudoconsole windows. Match the working folder name when VS Code has multiple windows.
+- Run tab selection only in Windows Terminal, leaving VS Code editor tabs alone.
 
 ### 0.4.4 — jump to desktop app sessions
 - **Symptom**: clicking a card for a Claude desktop app session left the app on whatever session it was showing.

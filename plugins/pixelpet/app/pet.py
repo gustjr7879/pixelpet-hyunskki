@@ -1123,7 +1123,7 @@ class App:
         if s.pid:
             self.refresh_info(s)
         if s.hwnd and winfocus.focus(s.hwnd, s.raw_title or s.title,
-                                     pid=s.pid if s.agent in ("claude", "shell") else None):
+                                     pid=s.pid if s.agent in ("claude", "shell", "codex") else None):
             self.render()
             return
         self.toggle_detail(key)
@@ -1159,11 +1159,11 @@ class App:
                 raw, hwnd = winfocus.console_info(s.pid)
                 if winfocus.clean_title(raw):
                     s.title, s.raw_title = winfocus.clean_title(raw), raw
-                s.hwnd = hwnd or s.hwnd or winfocus.ancestor_window(s.pid)
-            elif s.agent == "shell" and s.pid and not s.hwnd:   # 제목은 그대로 두고 창만
+                s.hwnd = hwnd or winfocus.ancestor_window(s.pid, s.cwd) or s.hwnd
+            elif s.agent in ("shell", "codex") and s.pid:   # 제목은 그대로 두고 창만
                 _raw, hwnd = winfocus.console_info(s.pid)
-                s.hwnd = hwnd or winfocus.ancestor_window(s.pid)
-            elif s.agent == "codex" and not s.title and s.sid:
+                s.hwnd = hwnd or winfocus.ancestor_window(s.pid, s.cwd) or s.hwnd
+            if s.agent == "codex" and not s.title and s.sid:
                 name = winfocus.codex_thread_name(s.sid)
                 s.title = re.sub(r"^Codex Companion Task:\s*", "", name)
         except Exception as ex:
@@ -1376,6 +1376,8 @@ class App:
         s.cwd = e.get("cwd") or s.cwd
         s.transcript = e.get("transcript_path") or s.transcript
         s.desktop = s.desktop or e.get("desktop") == "codex"
+        if src == "codex" and e.get("codex_pid"):
+            s.pid = e["codex_pid"]
 
         if ev == "UserPromptSubmit":
             s.status, s.stopped, s.waited, s.ready_at = "working", False, False, None
@@ -1648,7 +1650,7 @@ class App:
                 if s.status == "attention" and self.answered(s):
                     s.status, s.stopped = "working", False
                     self.dirty = True
-                if s.agent == "codex" and not s.title and self.refresh_info(s):
+                if s.agent == "codex" and (not s.title or not s.hwnd) and self.refresh_info(s):
                     self.dirty = True
                 if s.agent != "claude":
                     continue
