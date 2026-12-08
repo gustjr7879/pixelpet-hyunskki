@@ -990,10 +990,16 @@ class App:
                          bg=color, fg="#ffffff").pack(side="right", padx=3 * F)
             body = tk.Frame(card, bg=CREAM)
             body.pack(fill="x")
+            error = usage.status_message(agent)
+            if error:
+                tk.Label(body, text=error, font=self.f_small, bg=CREAM, fg="#a03020", justify="left",
+                         anchor="w").pack(fill="x", padx=6 * F, pady=4 * F)
             if u and u["limits"]:
                 for label, pct, resets in u["limits"]:
                     self.usage_row(body, label, pct, resets, color)
                 tk.Frame(body, bg=CREAM, height=2 * F).pack()
+                continue
+            if error:
                 continue
             if agent == "claude" and not installed and not usage.has_login("claude"):
                 hint = "연결이 필요해요.\nClaude Code에서 /pixelpet:usage 를 실행하세요."

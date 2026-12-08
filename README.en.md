@@ -133,13 +133,19 @@ To undo it, run `/pixelpet:usage --remove`.
   and Codex hooks (`UserPromptSubmit`, `Stop`, `PermissionRequest`) send events to the pet app on `127.0.0.1:47321`.
   Hook events never leave your machine.
 - Usage: only while the usage tab is open, PixelPet uses the login tokens in `~/.claude/.credentials.json` and `~/.codex/auth.json`
-  to ask the Anthropic (`api.anthropic.com`) and OpenAI (`chatgpt.com`) usage APIs once a minute. Tokens go nowhere else and are never refreshed.
+  to ask the Anthropic (`api.anthropic.com`) and OpenAI (`chatgpt.com`) usage APIs once a minute. Tokens go only to the respective service.
+  When a Claude access token expires, the native Claude Code `/usage` command refreshes it. An expired login still requires `claude auth login`.
   If that fails it falls back to local records (the status line's `rate_limits` saved in `%LOCALAPPDATA%\PixelPet\data`, and the logs in `~/.codex/sessions`).
 - The PowerShell hook sends the command line and exit code to the pet app right before PSReadLine runs a command and when the next prompt appears (local only).
 - A Codex run started by Claude is linked to its Claude session through the inherited `CLAUDE_CODE_SESSION_ID` environment variable.
 - The app runs from a copy in `%LOCALAPPDATA%\PixelPet`, refreshed automatically at the next session start after a plugin update.
 
 ## Release notes
+
+### 0.4.6 — recover Claude usage updates
+- Refresh expired Claude access tokens through the native `/usage` command, without a greeting prompt or direct credential-file edits.
+- Show usage fetch failures on the card while keeping the last observed values and their timestamp.
+- Persist successful Claude API snapshots. Do not infer 0% usage from an old reset time.
 
 ### 0.4.5 — jump to VS Code windows
 - Keep the Codex hook's process ID and resolve the parent VS Code window for both Claude and Codex sessions.

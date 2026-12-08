@@ -132,7 +132,8 @@ Claude가 한 번 답하면 숫자가 나타나요. 한도 정보는 **Pro/Max �
   Codex 훅(`UserPromptSubmit`, `Stop`, `PermissionRequest`)이 이벤트를 `127.0.0.1:47321`의 펫 앱으로 보내요.
   훅 이벤트는 네트워크 밖으로 보내지 않아요.
 - 사용량: 사용량 탭이 열려 있을 때만 `~/.claude/.credentials.json`·`~/.codex/auth.json`의 로그인 토큰으로
-  Anthropic(`api.anthropic.com`)·OpenAI(`chatgpt.com`) 사용량 API를 1분마다 물어봐요. 토큰은 그 두 곳 말고는 보내지 않고, 갱신도 하지 않아요.
+  Anthropic(`api.anthropic.com`)·OpenAI(`chatgpt.com`) 사용량 API를 1분마다 물어봐요. 토큰은 해당 서비스에만 보내요.
+  Claude 단기 토큰이 만료되면 Claude Code 기본 `/usage` 명령으로 갱신해요. 로그인 자체가 만료됐으면 `claude auth login`이 필요해요.
   실패하면 로컬 기록(Claude는 상태줄 입력의 `rate_limits`를 `%LOCALAPPDATA%\PixelPet\data`에 저장한 것,
   Codex는 `~/.codex/sessions`의 기록)을 써요.
 - PowerShell 연결은 PSReadLine이 명령을 실행하기 직전과 다음 프롬프트가 뜰 때 명령 내용·종료 코드를 펫 앱에 보내요 (역시 로컬로만).
@@ -140,6 +141,11 @@ Claude가 한 번 답하면 숫자가 나타나요. 한도 정보는 **Pro/Max �
 - 실행 파일은 `%LOCALAPPDATA%\PixelPet`에 복사해서 실행해요. 플러그인을 업데이트하면 다음 세션을 시작할 때 자동으로 갱신돼요.
 
 ## 패치 노트
+
+### 0.4.6 — Claude 사용량 갱신 복구
+- Claude 단기 토큰 만료 시 기본 `/usage` 명령으로 갱신해요. 모델에 인사 프롬프트를 보내거나 인증 파일을 직접 수정하지 않아요.
+- 서버 조회가 실패하면 이유를 사용량 카드에 표시하고, 마지막으로 조회한 값과 시각을 유지해요.
+- 서버에서 받은 Claude 사용량도 로컬에 저장해요. 오래된 기록의 초기화 시각이 지났다고 임의로 0%로 바꾸지 않아요.
 
 ### 0.4.5 — VS Code 창으로 이동
 - Codex 훅의 프로세스 ID를 저장하고 Claude·Codex 모두 VS Code의 상위 창을 찾아 이동해요.

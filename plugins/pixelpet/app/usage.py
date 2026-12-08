@@ -1,7 +1,7 @@
 """사용량(요금제 한도) 읽기.
 
 한도는 계정 단위라 다른 PC 에서 쓴 양도 반영되도록, 사용량 탭이 열려 있으면
-각 서비스의 사용량 API 를 직접 물어본다 (이 PC 에 로그인된 토큰 사용, 토큰 갱신은 하지 않음).
+각 서비스의 사용량 API 를 직접 물어본다. Claude 단기 토큰이 만료되면 기본 /usage 명령으로 갱신한다.
 실패하면 로컬 기록 중 더 최근 것을 쓴다:
 - Claude: Claude Code 가 상태줄(statusLine) 명령에 넘겨주는 rate_limits 를
           statusline.py 가 data/claude_usage.json 에 저장해 둔 것 (Pro/Max 구독에서만 값이 있음)
@@ -11,17 +11,21 @@ import calendar
 import datetime
 import json
 import os
+import shutil
+import subprocess
 import threading
 import time
+import urllib.error
 import urllib.request
 
 import runtime
 
 CLAUDE_FILE = os.path.join(runtime.DATA_DIR, "claude_usage.json")
-CLAUDE_SETTINGS = os.path.join(os.path.expanduser("~"), ".claude", "settings.json")
+CLAUDE_DIR = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
+CLAUDE_SETTINGS = os.path.join(CLAUDE_DIR, "settings.json")
 CODEX_SESSIONS = os.path.join(os.path.expanduser("~"), ".codex", "sessions")
 RELAY_MARK = "statusline.py"
-CLAUDE_CRED = os.path.join(os.path.expanduser("~"), ".claude", ".credentials.json")
+CLAUDE_CRED = os.path.join(CLAUDE_DIR, ".credentials.json")
 CODEX_AUTH = os.path.join(os.path.expanduser("~"), ".codex", "auth.json")
 CLAUDE_URL = "https://api.anthropic.com/api/oauth/usage"
 CODEX_URL = "https://chatgpt.com/backend-api/wham/usage"
@@ -31,6 +35,7 @@ _codex_cache = {}  # path -> (mtime, result)
 _online = {}       # agent -> 서버에서 받은 결과
 _next_try = {}     # agent -> 다음에 물어볼 시각
 _busy = set()
+_errors = {}       # 화면에 표시할 실패 사유 (토큰/서버 응답 본문은 보관하지 않음)
 _updated = threading.Event()
 _lock = threading.Lock()
 
@@ -46,7 +51,7 @@ def window_label(minutes):
 
 
 def _limit(label, pct, resets_at):
-    """(이름, 사용 %, 초기화 시각 epoch | None). 초기화 시각이 지났으면 0% 로 본다."""
+    """(이름, 실제 관측한 사용 %, 초기화 시각 epoch | None)."""
     try:
         pct = float(pct)
     except (TypeError, ValueError):
@@ -55,8 +60,6 @@ def _limit(label, pct, resets_at):
         resets_at = float(resets_at) if resets_at is not None else None
     except (TypeError, ValueError):
         resets_at = None
-    if resets_at and resets_at < time.time():
-        pct = 0.0
     return label, max(0.0, min(100.0, pct)), resets_at
 
 
@@ -88,7 +91,7 @@ def _read_claude_local():
             lim = _limit(label, v["used_percentage"], v.get("resets_at"))
             if lim:
                 limits.append(lim)
-    return {"ts": d.get("ts") or 0, "limits": limits, "plan": ""}
+    return {"ts": d.get("ts") or 0, "limits": limits, "plan": d.get("plan") or ""}
 
 
 def _recent_rollouts(max_days=4, max_files=8):
@@ -199,6 +202,32 @@ def _claude_token():
     return tok, c.get("subscriptionType") or ""
 
 
+class UsageError(Exception):
+    """인증 정보 없이 화면에 표시할 수 있는 오류."""
+
+
+def _renew_claude_token():
+    """토큰 교체와 동시 실행 잠금은 Claude CLI에 맡긴다. 모델 프롬프트는 보내지 않는다."""
+    c = (_load_json(CLAUDE_CRED) or {}).get("claudeAiOauth") or {}
+    deadline = c.get("refreshTokenExpiresAt") or 0
+    if c.get("loginEnded") or not c.get("refreshToken") or (deadline and deadline / 1000 <= time.time()):
+        raise UsageError("Claude 로그인이 필요해요.\n터미널에서 claude auth login 을 실행하세요.")
+    cli = shutil.which("claude.exe") or shutil.which("claude")
+    if not cli:
+        raise UsageError("인증 갱신에 필요한 Claude Code 실행 파일을 찾지 못했어요.")
+    env = dict(os.environ)
+    env.pop("CLAUDECODE", None)  # Claude 훅에서 시작한 펫도 기본 조회 명령을 실행할 수 있게 한다.
+    result = subprocess.run(
+        [cli, "--safe-mode", "-p", "/usage", "--tools", "", "--max-turns", "1", "--no-session-persistence"],
+        stdin=subprocess.DEVNULL, capture_output=True, timeout=45, env=env,
+        creationflags=0x08000000 if os.name == "nt" else 0,
+    )
+    tok, plan = _claude_token()
+    if result.returncode != 0 or not tok:
+        raise UsageError("Claude 인증 갱신에 실패했어요.\n터미널에서 claude auth login 을 확인하세요.")
+    return tok, plan
+
+
 def _codex_token():
     t = (_load_json(CODEX_AUTH) or {}).get("tokens") or {}
     return t.get("access_token"), t.get("account_id")
@@ -226,7 +255,7 @@ def _iso_epoch(v):
 def fetch_claude():
     tok, plan = _claude_token()
     if not tok:
-        return None
+        tok, plan = _renew_claude_token()
     d = _get(CLAUDE_URL, {"Authorization": f"Bearer {tok}", "anthropic-beta": "oauth-2025-04-20"})
     limits = []
     for key, label in (("five_hour", "5시간"), ("seven_day", "주간")):
@@ -258,18 +287,62 @@ def fetch_codex():
     return {"ts": time.time(), "limits": limits, "plan": d.get("plan_type") or ""}
 
 
+def _save_claude_snapshot(result):
+    """상태줄이 실행되지 않는 -p/VS Code 환경에서도 마지막 서버 관측값을 보존한다."""
+    labels = {"5시간": "five_hour", "주간": "seven_day"}
+    rl = {labels[label]: {"used_percentage": pct, "resets_at": reset}
+          for label, pct, reset in result["limits"] if label in labels}
+    os.makedirs(os.path.dirname(CLAUDE_FILE), exist_ok=True)
+    tmp = f"{CLAUDE_FILE}.{os.getpid()}.tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"ts": result["ts"], "plan": result["plan"], "rate_limits": rl}, f)
+        os.replace(tmp, CLAUDE_FILE)
+    finally:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+
+
+def status_message(agent):
+    """이전 값이 남아 있어도 최신 조회가 실패한 이유를 보여 준다."""
+    return _errors.get(agent, "")
+
+
 def _fetch(agent, fn):
+    ok = False
+    error = ""
     try:
         r = fn()
         ok = bool(r and r["limits"])
         if ok:
             _online[agent] = r
-            _updated.set()
+            if agent == "claude":
+                try:
+                    _save_claude_snapshot(r)
+                except OSError:
+                    pass  # 저장 실패가 성공한 서버 조회를 무효화하지 않게 한다.
+        else:
+            error = "사용량 정보를 받지 못했어요. 로그인 상태를 확인하세요."
+    except UsageError as ex:
+        error = str(ex)
+    except subprocess.TimeoutExpired:
+        error = "Claude 인증 갱신 시간이 초과됐어요. 잠시 후 다시 확인해요."
+    except urllib.error.HTTPError as ex:
+        error = ("인증이 거부됐어요. 로그인 상태를 확인하세요." if ex.code in (401, 403)
+                 else f"사용량 조회 실패 (HTTP {ex.code}). 잠시 후 다시 확인해요.")
+        ex.close()
     except Exception:
-        ok = False
+        error = "사용량 서버에 연결하지 못했어요. 잠시 후 다시 확인해요."
     with _lock:
+        if error:
+            _errors[agent] = error
+        else:
+            _errors.pop(agent, None)
         _next_try[agent] = time.time() + (ONLINE_EVERY if ok else ONLINE_BACKOFF)
         _busy.discard(agent)
+    _updated.set()
 
 
 def refresh_online():
@@ -296,7 +369,7 @@ def fmt_reset(ts):
         return ""
     left = ts - time.time()
     if left <= 0:
-        return "초기화됨"
+        return "초기화 시각 지남 · 갱신 필요"
     if left < 3600:
         return f"{max(1, int(left // 60))}분 후 초기화"
     if left < 86400:
